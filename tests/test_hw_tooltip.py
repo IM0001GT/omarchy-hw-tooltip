@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 import importlib.util
 import os
+import sys
 import stat
 import tempfile
 import unittest
@@ -576,6 +577,39 @@ class LocalMounts(unittest.TestCase):
     def test_mounted_disks_uses_proc_not_df(self):
         text = "/dev/sda1 / ext4 rw 0 0\nnfs.example:/share /mnt nfs4 rw 0 0\n"
         self.assertEqual(self.hw.mounted_disks(text), [("/", "/dev/sda1")])
+
+
+class SamplerDeadline(unittest.TestCase):
+    def test_workers_carry_their_own_deadline(self):
+        path = os.path.join(ROOT, "scripts", "system-usage")
+        with open(path, encoding="utf-8") as fh:
+            text = fh.read()
+        self.assertIn("timeout -k 1s 3s", text)
+        self.assertIn("bound intel_gpu_top -J -n 1 -s 300 -o -", text)
+        self.assertIn('bound python3 -c', text)
+        self.assertIn('bound python3 "$HERE/hw_tooltip.py" tick', text)
+        self.assertIn('bound python3 "$HERE/hw_tooltip.py" disks', text)
+
+
+class ClipboardBound(unittest.TestCase):
+    def setUp(self):
+        path = os.path.join(ROOT, "scripts", "clipboard_read.py")
+        loader = SourceFileLoader("clipboard_read", path)
+        spec = importlib.util.spec_from_loader(loader.name, loader)
+        self.clip = importlib.util.module_from_spec(spec)
+        loader.exec_module(self.clip)
+
+    def test_short_offer_is_returned(self):
+        value = self.clip.read_text(
+            [sys.executable, "-c", "print('cpu fan', end='')"], 32
+        )
+        self.assertEqual(value, "cpu fan")
+
+    def test_oversized_offer_is_dropped(self):
+        value = self.clip.read_text(
+            [sys.executable, "-c", "print('x' * 200, end='')"], 32
+        )
+        self.assertEqual(value, "")
 
 
 if __name__ == "__main__":

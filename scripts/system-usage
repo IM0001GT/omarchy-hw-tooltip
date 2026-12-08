@@ -38,6 +38,17 @@
 
 HERE=$(cd "$(dirname "$0")" && pwd)
 export PYTHONPATH="$HERE${PYTHONPATH:+:$PYTHONPATH}"
+
+# Quickshell signals this shell only. A child left behind keeps running
+# after the parent is gone, so each worker carries a 3s deadline of its
+# own. timeout signals that worker's process group.
+bound() {
+  if command -v timeout >/dev/null 2>&1; then
+    timeout -k 1s 3s "$@"
+  else
+    "$@"
+  fi
+}
 SIDECAR_TEMPS=0
 
 # ---- CPU -------------------------------------------------------------
@@ -114,7 +125,7 @@ gpu_from_intel_gpu_top() {
   command -v intel_gpu_top >/dev/null 2>&1 || return 1
   command -v python3 >/dev/null 2>&1 || return 1
   local out
-  out=$(intel_gpu_top -J -n 1 -s 300 -o - 2>/dev/null | python3 -c '
+  out=$(bound intel_gpu_top -J -n 1 -s 300 -o - 2>/dev/null | bound python3 -c '
 import json, sys
 try:
     data = json.load(sys.stdin)
@@ -134,7 +145,7 @@ if busy:
 gpu_report() {
   if command -v python3 >/dev/null 2>&1; then
     local out
-    out=$(python3 "$HERE/hw_tooltip.py" tick 2>/dev/null || true)
+    out=$(bound python3 "$HERE/hw_tooltip.py" tick 2>/dev/null || true)
     SIDECAR_TEMPS=1
     printf '%s\n' "$out"
     [[ $out == *$'\ngpu '* || $out == gpu* ]] && return
@@ -563,5 +574,5 @@ fi
 # stalled NFS/CIFS/FUSE share blocks df before the local-device filter.
 
 if command -v python3 >/dev/null 2>&1; then
-  python3 "$HERE/hw_tooltip.py" disks 2>/dev/null || true
+  bound python3 "$HERE/hw_tooltip.py" disks 2>/dev/null || true
 fi

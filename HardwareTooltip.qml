@@ -1496,7 +1496,7 @@ BarWidget {
       }
     }
 
-    TextField {
+    BoundedNameField {
       id: fanEdit
       visible: fanRow.editing
       anchors.left: parent.left
@@ -1572,7 +1572,7 @@ BarWidget {
         }
       }
 
-      TextField {
+      BoundedNameField {
         id: fanToggleEdit
         visible: fanToggle.editing
         width: parent.width
@@ -1629,9 +1629,9 @@ BarWidget {
     }
   }
 
-  // waitForEnd holds every metric until the child exits. A hung df used
-  // to pin running=true forever, so the 2s timer never started another
-  // sample. Kill the child if it overruns; the next tick starts clean.
+  // waitForEnd holds every metric until the child exits. Kill the
+  // sampler shell if it overruns. The workers also carry their own
+  // deadline, because stopping this process does not reap them.
   Timer {
     id: sampleDeadline
     interval: 4000
