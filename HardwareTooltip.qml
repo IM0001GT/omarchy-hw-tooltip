@@ -3,6 +3,7 @@ import Quickshell
 import Quickshell.Io
 import qs.Ui
 import qs.Commons
+import qs.Commons as Commons
 
 BarWidget {
   id: root
@@ -11,7 +12,7 @@ BarWidget {
     .replace(/^file:\/\//, "").replace(/\/$/, "")
   readonly property string systemScript: root.pluginRoot + "/scripts/system-usage"
 
-  readonly property color fg: root.bar ? root.bar.foreground : Color.foreground
+  readonly property color fg: root.bar ? root.bar.foreground : Commons.Color.foreground
   readonly property color dim: Qt.darker(root.fg, 1.4)
   readonly property string fontFamily: root.bar ? root.bar.fontFamily : Style.font.family
 
@@ -987,7 +988,7 @@ BarWidget {
             OpticalGlyph {
               id: fansIcon
               text: "󰈐"
-              color: root.fanPickerOpen ? Color.accent : root.fg
+              color: root.fanPickerOpen ? Commons.Color.accent : root.fg
               fontFamily: root.fontFamily
               fontSize: Style.font.title
               paintedSize: Style.font.title
@@ -1311,7 +1312,7 @@ BarWidget {
       anchors.verticalCenter: parent.verticalCenter
       height: parent.height
       radius: height / 2
-      color: Util.alpha(Color.accent, 0.9)
+      color: Util.alpha(Commons.Color.accent, 0.9)
       width: Math.max(parent.height, parent.width * Math.max(0, Math.min(100, percent)) / 100)
 
       Behavior on width { NumberAnimation { duration: 320; easing.type: Easing.OutCubic } }
@@ -1504,7 +1505,7 @@ BarWidget {
       anchors.rightMargin: Style.space(8)
       anchors.verticalCenter: parent.verticalCenter
       foreground: root.fg
-      accent: Color.accent
+      accent: Commons.Color.accent
       font.family: root.fontFamily
       font.pixelSize: Style.font.bodySmall
       verticalPadding: Style.space(2)
@@ -1577,7 +1578,7 @@ BarWidget {
         visible: fanToggle.editing
         width: parent.width
         foreground: root.fg
-        accent: Color.accent
+        accent: Commons.Color.accent
         font.family: root.fontFamily
         font.pixelSize: Style.font.bodySmall
         verticalPadding: Style.space(2)
@@ -1609,7 +1610,7 @@ BarWidget {
       id: fanSwitch
       checked: !!(fanToggle.fan && !root.fanIgnored(fanToggle.fan.key))
       foreground: root.fg
-      accent: Color.accent
+      accent: Commons.Color.accent
       anchors.right: parent.right
       anchors.verticalCenter: parent.verticalCenter
       onToggled: if (fanToggle.fan) root.toggleFanHidden(fanToggle.fan.key)
