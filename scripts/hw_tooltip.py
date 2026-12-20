@@ -623,6 +623,31 @@ def nvidia_query_allowed(dev="/dev/nvidia0"):
     return proc.returncode == 0
 
 
+def parse_smi_number(text, low=None, high=None):
+    """Parse one nvidia-smi numeric field.
+
+    Newer drivers print fractional degrees (`58.72`). Stripping every
+    non-digit turns that into `5872`, which is how a 70°C GPU showed up
+    as 7000+.
+    """
+    raw = (text or "").strip()
+    if not raw:
+        return None
+    if raw.lower() in {"n/a", "[n/a]", "[not supported]", "not supported"}:
+        return None
+    match = re.fullmatch(r"-?\d+(?:\.\d+)?", raw)
+    if not match:
+        match = re.match(r"-?\d+(?:\.\d+)?", raw)
+        if not match:
+            return None
+    value = int(round(float(match.group(0))))
+    if low is not None and value < low:
+        return None
+    if high is not None and value > high:
+        return None
+    return value
+
+
 def nvidia_smi_temp():
     if not nvidia_query_allowed():
         return None
@@ -637,9 +662,7 @@ def nvidia_smi_temp():
         return None
     line = (out.stdout or "").strip().splitlines()
     if out.returncode == 0 and line:
-        digits = "".join(c for c in line[0] if c.isdigit())
-        if digits:
-            return int(digits)
+        return parse_smi_number(line[0], -40, 150)
     return None
 
 
@@ -688,28 +711,27 @@ def clean_gpu_name(raw):
     return " ".join(name.split()) or "GPU"
 
 
-def parse_nvidia_smi_gpus(text):
+def parse_nvidia_smi_gpus(text, metrics=("util", "temp")):
+    fields = tuple(metrics)
+    n = len(fields)
     rows = []
     for line in (text or "").splitlines():
         parts = [p.strip() for p in line.split(",")]
-        if len(parts) < 3:
+        if len(parts) < n + 2:
             continue
         pci = normalize_pci(parts[0])
-        if len(parts) >= 4:
-            name = clean_gpu_name(", ".join(parts[1:-2]))
-            util, temp = parts[-2], parts[-1]
-        else:
-            name = clean_gpu_name(parts[1])
-            util, temp = parts[2], ""
-        pct = None
-        digits = "".join(c for c in util if c.isdigit())
-        if digits:
-            pct = max(0, min(100, int(digits)))
-        tc = None
-        tdigits = "".join(c for c in temp if c.isdigit())
-        if tdigits:
-            tc = int(tdigits)
-        rows.append({"pci": pci, "name": name, "pct": pct, "temp": tc})
+        name = clean_gpu_name(", ".join(parts[1:-n]))
+        tail = parts[-n:]
+        pct = temp = fan = None
+        for key, piece in zip(fields, tail):
+            if key == "util":
+                num = parse_smi_number(piece)
+                pct = None if num is None else max(0, min(100, num))
+            elif key == "temp":
+                temp = parse_smi_number(piece, -40, 150)
+            elif key == "fan":
+                fan = parse_smi_number(piece, 0, 150)
+        rows.append({"pci": pci, "name": name, "pct": pct, "temp": temp, "fan": fan})
     return rows
 
 
@@ -718,17 +740,21 @@ def nvidia_smi_gpus():
         return []
     if not os.path.exists("/proc/driver/nvidia/version"):
         return []
-    try:
-        out = subprocess.run(
-            ["nvidia-smi", "--query-gpu=pci.bus_id,name,utilization.gpu,temperature.gpu",
-             "--format=csv,noheader,nounits"],
-            capture_output=True, text=True, timeout=2,
-        )
-    except (OSError, subprocess.TimeoutExpired):
-        return []
-    if out.returncode != 0:
-        return []
-    return parse_nvidia_smi_gpus(out.stdout)
+    queries = (
+        ("pci.bus_id,name,utilization.gpu,temperature.gpu,fan.speed", ("util", "temp", "fan")),
+        ("pci.bus_id,name,utilization.gpu,temperature.gpu", ("util", "temp")),
+    )
+    for query, metrics in queries:
+        try:
+            out = subprocess.run(
+                ["nvidia-smi", "--query-gpu=" + query, "--format=csv,noheader,nounits"],
+                capture_output=True, text=True, timeout=2,
+            )
+        except (OSError, subprocess.TimeoutExpired):
+            return []
+        if out.returncode == 0 and (out.stdout or "").strip():
+            return parse_nvidia_smi_gpus(out.stdout, metrics)
+    return []
 
 
 def pci_gpu_name(pci, sysfs_root="/sys"):
@@ -1037,6 +1063,7 @@ def collect_gpu_cards(sysfs_root="/sys"):
         name = (nv or {}).get("name") or "GPU"
         pct = None if nv is None else nv.get("pct")
         temp = None if nv is None else nv.get("temp")
+        fan = None if nv is None else nv.get("fan")
         if pct is None and vendor == "0x1002":
             pct = amd_busy_pct(pci, sysfs_root)
         if pct is None:
@@ -1052,9 +1079,9 @@ def collect_gpu_cards(sysfs_root="/sys"):
                 if read(os.path.join(zone, "type")) == "B0D4":
                     temp = milli_c(read(os.path.join(zone, "temp")))
                     break
-        cards.append({"pci": pci, "name": name, "pct": pct, "temp": temp})
+        cards.append({"pci": pci, "name": name, "pct": pct, "temp": temp, "fan": fan})
     if not cards and drm_pcts.get("*") is not None:
-        cards.append({"pci": "gpu", "name": "GPU", "pct": drm_pcts["*"], "temp": None})
+        cards.append({"pci": "gpu", "name": "GPU", "pct": drm_pcts["*"], "temp": None, "fan": None})
     return cards
 
 
@@ -1111,6 +1138,9 @@ def emit_gpus(sysfs_root="/sys"):
             print("gpu_dev_name %s %s" % (c["pci"], c["name"]))
         if c["temp"] is not None:
             print("gpu_dev_temp %s %d" % (c["pci"], c["temp"]))
+        if c.get("fan") is not None:
+            label = c["name"] if c.get("name") and c["name"] != "GPU" else "GPU"
+            print("fan nvidia/%s %d%% %s" % (c["pci"], c["fan"], label))
     if best and best["pct"] is not None:
         print("gpu %d" % best["pct"])
         if best["name"]:

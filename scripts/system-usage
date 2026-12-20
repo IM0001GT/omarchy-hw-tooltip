@@ -19,6 +19,8 @@
 #   disk_temp <mount> <celsius>
 #   fan <hwmon-name>/fan<N> <rpm> [label...]  (every readable input; the
 #             widget hides names listed in ignoreFans)
+#   fan nvidia/<pci> <percent>% [label...]    (NVIDIA fan.speed; the card
+#             reports a percent, not a tachometer)
 #   disk <mount> <used-gib> <total-gib> <percent> [model...]
 #
 # GPU source is the first tool that actually returns a sample:

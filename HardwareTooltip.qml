@@ -3,6 +3,7 @@ import Quickshell
 import Quickshell.Io
 import qs.Ui
 import qs.Commons
+import qs.Commons as Commons
 
 BarWidget {
   id: root
@@ -11,7 +12,7 @@ BarWidget {
     .replace(/^file:\/\//, "").replace(/\/$/, "")
   readonly property string systemScript: root.pluginRoot + "/scripts/system-usage"
 
-  readonly property color fg: root.bar ? root.bar.foreground : Color.foreground
+  readonly property color fg: root.bar ? root.bar.foreground : Commons.Color.foreground
   readonly property color dim: Qt.darker(root.fg, 1.4)
   readonly property string fontFamily: root.bar ? root.bar.fontFamily : Style.font.family
 
@@ -304,6 +305,19 @@ BarWidget {
     return s
   }
 
+  function celsiusText(raw) {
+    if (raw === undefined || raw === null || raw === "" || raw === "n/a") return ""
+    var n = parseFloat(raw)
+    if (!isFinite(n) || n < -40 || n > 150) return ""
+    return Math.round(n) + "°C"
+  }
+
+  function fanSpeedText(fan) {
+    if (!fan) return ""
+    if (fan.unit === "pct") return fan.rpm + "%"
+    return fan.rpm + " RPM"
+  }
+
   function fanDisplayName(fan) {
     if (!fan) return "Fan"
     var custom = root.fanNameMap[fan.key]
@@ -507,17 +521,23 @@ BarWidget {
         gpuDevs[parts[1]].name = parts.slice(2).join(" ")
       } else if (key === "gpu_dev_temp" && parts.length > 2) {
         if (!gpuDevs[parts[1]]) { gpuDevs[parts[1]] = { pci: parts[1], name: "", text: "n/a", percent: -1, temp: "" }; gpuOrder.push(parts[1]) }
-        gpuDevs[parts[1]].temp = parts[2] === "n/a" ? "" : parts[2] + "°C"
+        gpuDevs[parts[1]].temp = root.celsiusText(parts[2])
       } else if (key === "cpu_temp" && parts.length > 1) {
-        cpuTemp = parts[1] === "n/a" ? "" : parts[1] + "°C"
+        cpuTemp = root.celsiusText(parts[1])
       } else if (key === "gpu_temp" && parts.length > 1) {
-        gpuTemp = parts[1] === "n/a" ? "" : parts[1] + "°C"
+        gpuTemp = root.celsiusText(parts[1])
       } else if (key === "fan" && parts.length > 2) {
-        fans.push({ key: parts[1], rpm: parseInt(parts[2], 10) || 0, label: parts.slice(3).join(" ") })
+        var token = String(parts[2])
+        fans.push({
+          key: parts[1],
+          rpm: parseInt(token, 10) || 0,
+          unit: token.charAt(token.length - 1) === "%" ? "pct" : "rpm",
+          label: parts.slice(3).join(" ")
+        })
       } else if (key === "ram_temp" && parts.length > 1) {
-        ramTemp = parts[1] === "n/a" ? "" : parts[1] + "°C"
+        ramTemp = root.celsiusText(parts[1])
       } else if (key === "disk_temp" && parts.length > 2) {
-        diskTemps[parts[1]] = parts[2] === "n/a" ? "" : parts[2] + "°C"
+        diskTemps[parts[1]] = root.celsiusText(parts[2])
       } else if (key === "ram_active" && parts.length > 1) {
         ramActive = parts[1] === "1"
       } else if (key === "disk_io" && parts.length > 1) {
@@ -631,12 +651,25 @@ BarWidget {
     }
   }
 
-  implicitWidth: button.implicitWidth
+  // A left/right bar is barSize thick. The host uses that as the cross axis
+  // and this height as the length along the bar. The chip does not grow, so
+  // when the slot is larger than the glyph it stays on fixedEdge: start (left,
+  // or top on a vertical bar), end, or center.
+  implicitWidth: root.vertical ? root.barSize : button.implicitWidth
   implicitHeight: button.implicitHeight
+
+  function edgeOffset(span, content) {
+    if (root.fixedEdge === "end") return Math.max(0, span - content)
+    if (root.fixedEdge === "start") return 0
+    return Math.round(Math.max(0, span - content) / 2)
+  }
 
   BarIconButton {
     id: button
-    anchors.fill: parent
+    x: root.vertical ? 0 : root.edgeOffset(root.width, width)
+    y: root.vertical ? root.edgeOffset(root.height, height) : 0
+    width: root.vertical ? root.width : implicitWidth
+    height: implicitHeight
     bar: root.bar
     text: "󰍛"
     // Plain centered glyph. The bar's default optical correction shifts this icon right.
@@ -987,7 +1020,7 @@ BarWidget {
             OpticalGlyph {
               id: fansIcon
               text: "󰈐"
-              color: root.fanPickerOpen ? Color.accent : root.fg
+              color: root.fanPickerOpen ? Commons.Color.accent : root.fg
               fontFamily: root.fontFamily
               fontSize: Style.font.title
               paintedSize: Style.font.title
@@ -1311,7 +1344,7 @@ BarWidget {
       anchors.verticalCenter: parent.verticalCenter
       height: parent.height
       radius: height / 2
-      color: Util.alpha(Color.accent, 0.9)
+      color: Util.alpha(Commons.Color.accent, 0.9)
       width: Math.max(parent.height, parent.width * Math.max(0, Math.min(100, percent)) / 100)
 
       Behavior on width { NumberAnimation { duration: 320; easing.type: Easing.OutCubic } }
@@ -1400,8 +1433,14 @@ BarWidget {
         anchors.verticalCenter: parent.verticalCenter
         width: {
           if (statRow.readings === "") return 0
-          var room = Math.max(0, parent.width - statValueMetrics.width - Style.space(10) - Style.space(48))
-          return Math.min(statReadingsMetrics.width, room)
+          // The percent stays whole. The name keeps a real label, and only
+          // the reading ellipsizes, so a long temperature cannot collapse
+          // the row into "..." sitting against the load.
+          var gaps = Style.space(8) + Style.space(10)
+          var room = Math.max(0, parent.width - statValueMetrics.width - gaps)
+          var nameKeep = Math.min(statLabelMetrics.width, Math.round(room * 0.62))
+          var readingRoom = Math.max(0, room - nameKeep)
+          return Math.min(statReadingsMetrics.width, readingRoom)
         }
       }
 
@@ -1447,7 +1486,7 @@ BarWidget {
     property var fan: null
 
     readonly property bool editing: fan && root.editingFanKey === fan.key
-    readonly property string rpmText: fan ? (fan.rpm + " RPM") : ""
+    readonly property string rpmText: root.fanSpeedText(fan)
 
     implicitHeight: Math.max(
       fanNameMetrics.height,
@@ -1504,7 +1543,7 @@ BarWidget {
       anchors.rightMargin: Style.space(8)
       anchors.verticalCenter: parent.verticalCenter
       foreground: root.fg
-      accent: Color.accent
+      accent: Commons.Color.accent
       font.family: root.fontFamily
       font.pixelSize: Style.font.bodySmall
       verticalPadding: Style.space(2)
@@ -1577,7 +1616,7 @@ BarWidget {
         visible: fanToggle.editing
         width: parent.width
         foreground: root.fg
-        accent: Color.accent
+        accent: Commons.Color.accent
         font.family: root.fontFamily
         font.pixelSize: Style.font.bodySmall
         verticalPadding: Style.space(2)
@@ -1596,7 +1635,7 @@ BarWidget {
       Text {
         textFormat: Text.PlainText
         width: parent.width
-        text: fanToggle.fan ? (fanToggle.fan.key + " · " + fanToggle.fan.rpm + " RPM") : ""
+        text: fanToggle.fan ? (fanToggle.fan.key + " · " + root.fanSpeedText(fanToggle.fan)) : ""
         color: root.dim
         font.family: root.fontFamily
         font.pixelSize: Style.font.caption
@@ -1609,7 +1648,7 @@ BarWidget {
       id: fanSwitch
       checked: !!(fanToggle.fan && !root.fanIgnored(fanToggle.fan.key))
       foreground: root.fg
-      accent: Color.accent
+      accent: Commons.Color.accent
       anchors.right: parent.right
       anchors.verticalCenter: parent.verticalCenter
       onToggled: if (fanToggle.fan) root.toggleFanHidden(fanToggle.fan.key)

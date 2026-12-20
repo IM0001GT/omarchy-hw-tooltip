@@ -72,7 +72,7 @@ Move it with `omarchy bar move im0001gt.hw-tooltip`.
 
 ## Settings
 
-Fans are their own block, under the CPU cores, in the same style as Memory, GPU, and Storage. Each tachometer is a compact row: a name on the left, RPM on the right. Several fans share the block and, from six up, sit in two columns so the card stays the same width.
+Fans are their own block, under the CPU cores, in the same style as Memory, GPU, and Storage. Each tachometer is a compact row: a name on the left, RPM on the right. An NVIDIA fan shows the card's percent instead, because the driver reports fan speed that way. Several fans share the block and, from six up, sit in two columns so the card stays the same width.
 
 Every fan the kernel publishes is listed, including one sitting at 0 RPM.
 

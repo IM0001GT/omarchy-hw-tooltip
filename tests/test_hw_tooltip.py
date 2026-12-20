@@ -470,6 +470,22 @@ class MultipleGpus(unittest.TestCase):
         self.assertEqual(rows[0]["temp"], 45)
         self.assertIn("4070", rows[0]["name"])
         self.assertEqual(rows[1]["pct"], 88)
+        self.assertIsNone(rows[0]["fan"])
+
+    def test_fractional_nvidia_temp_is_celsius_not_concatenated_digits(self):
+        text = "00000000:01:00.0, NVIDIA GeForce RTX 3090, 12, 58.72, 61\n"
+        rows = self.hw.parse_nvidia_smi_gpus(text, ("util", "temp", "fan"))
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["pct"], 12)
+        self.assertEqual(rows[0]["temp"], 59)
+        self.assertEqual(rows[0]["fan"], 61)
+        self.assertIn("3090", rows[0]["name"])
+
+    def test_nvidia_temp_rejects_an_impossible_reading(self):
+        self.assertIsNone(self.hw.parse_smi_number("5872", -40, 150))
+        self.assertIsNone(self.hw.parse_smi_number("[N/A]", -40, 150))
+        self.assertEqual(self.hw.parse_smi_number("47.44", -40, 150), 47)
+        self.assertEqual(self.hw.parse_smi_number("0", 0, 150), 0)
 
     def test_normalize_pci_strips_extra_zeros(self):
         self.assertEqual(self.hw.normalize_pci("00000000:01:00.0"), "0000:01:00.0")
