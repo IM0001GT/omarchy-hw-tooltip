@@ -5,12 +5,7 @@ An Omarchy bar widget that names the silicon in the machine, then stays out of t
 Click the chip for a Power-style panel: CPU model, temperature, and per-core bars, a Fans block with each tachometer on its own row, RAM type/speed and temp, GPU name, temperature, and load, disk model, fill, and temp. It follows the active Omarchy theme. Right-click opens `btop` if you want the full TUI.
 
 <p align="center">
-  <img src="preview.gif" alt="Left-click opens the Hardware Tooltip panel; click again to close" width="360">
-</p>
-
-<p align="center">
-  <img src="preview.png" alt="Hardware Tooltip click panel" width="240">
-  <img src="docs/theme-night.png" alt="Hardware Tooltip after switching to a dark pink theme" width="240">
+  <img src="preview.gif" alt="Hardware Tooltip panel with CPU threads, fans, memory, GPUs, and disks" width="720">
 </p>
 
 | Left click | Right click |
@@ -197,7 +192,7 @@ Each device in the panel shows one headline temperature when the kernel exposes 
 manifest.json          Omarchy plugin manifest (must live at repo root)
 HardwareTooltip.qml    Bar icon + click panel
 preview.gif            README demo
-preview.png            Marketplace still (teal theme)
+preview.png            Marketplace still
 docs/theme-night.png   Same panel after a theme change
 scripts/system-usage   CPU / RAM / GPU / disk sampler
 scripts/hw_tooltip.py  Intel xe load + headline temperatures
